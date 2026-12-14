@@ -35,3 +35,22 @@ if (fs.existsSync(metaPath)) {
   console.log("\n== JS bundle by package (raw bytes in output; gzip is ~1/4)");
   for (const [k, v] of [...byPkg].sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(`${kib(v)}  ${k}`);
 }
+
+// What the server function (the bulk of worker.js) is made of.
+const fnDir = ".open-next/server-functions/default";
+if (fs.existsSync(fnDir)) {
+  const all = fs.readdirSync(fnDir, { recursive: true }).map((f) => path.join(fnDir, String(f)))
+    .filter((f) => fs.statSync(f).isFile() && !f.endsWith(".map"));
+  const big = all.map((f) => { const b = fs.readFileSync(f); return [gz(b), b.length, path.relative(fnDir, f)]; })
+    .sort((a, b) => b[0] - a[0]);
+  console.log("\n== Server function: largest files (gzip / raw)");
+  for (const [g, raw, f] of big.slice(0, 40)) console.log(`${kib(g)} ${kib(raw)}  ${f}`);
+  const byPkg = new Map();
+  for (const [g, , f] of big) {
+    const m = f.match(/node_modules\/((?:@[^/]+\/)?[^/]+)/g);
+    const k = m ? m[m.length - 1].replace("node_modules/", "") : f.split("/").slice(0, 4).join("/");
+    byPkg.set(k, (byPkg.get(k) ?? 0) + g);
+  }
+  console.log("\n== Server function by package/folder (gzip)");
+  for (const [k, v] of [...byPkg].sort((a, b) => b[1] - a[1]).slice(0, 30)) console.log(`${kib(v)}  ${k}`);
+}
