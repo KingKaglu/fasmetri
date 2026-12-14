@@ -1,0 +1,36 @@
+// Cloudflare Workers config for fasmetri.ge (moved off Vercel 2026-12-14).
+// Deployed by .github/workflows/cloudflare-deploy.yml; see docs/cloudflare.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fasmetri",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  // nodejs_compat: pg, crypto, Buffer; global_fetch_strictly_public: fetch()
+  // to our own hostname goes out to the internet, not back into the Worker.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "observability": { "enabled": true },
+  "services": [
+    // The DO queue re-renders stale pages by calling the Worker itself.
+    { "binding": "WORKER_SELF_REFERENCE", "service": "fasmetri" }
+  ],
+  "r2_buckets": [
+    // Rendered ISR pages.
+    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "fasmetri-next-cache" }
+  ],
+  "d1_databases": [
+    // revalidatePath/revalidateTag state. database_id is filled in by the
+    // deploy workflow (it creates the database the first time).
+    { "binding": "NEXT_TAG_CACHE_D1", "database_name": "fasmetri-next-tags" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
+  "vars": {
+    "DEPLOY_TARGET": "cloudflare"
+  }
+}

@@ -1,0 +1,143 @@
+name: Cloudflare deploy
+
+# fasmetri.ge on Cloudflare Workers (moved off Vercel 2026-12-14, see
+# docs/cloudflare.md).
+#
+# - Every push to `cloudflare` or `main` BUILDS the Worker and reports its
+#   size (the Workers Free plan refuses a Worker over 3 MiB gzipped). That part
+#   needs no Cloudflare secrets.
+# - It also DEPLOYS on "Run workflow" (deploy = true) and on pushes to main,
+#   once the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets exist: the
+#   first run creates the R2 bucket and D1 database, every run copies the
+#   site's secrets into the Worker and publishes it.
+on:
+  push:
+    branches: [cloudflare, main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Deploy to Cloudflare (needs CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID secrets)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: cloudflare-deploy
+  cancel-in-progress: false
+
+env:
+  DEPLOY_TARGET: cloudflare
+  # Build-time public values (baked into the client bundle).
+  NEXT_PUBLIC_APP_URL: https://fasmetri.ge
+  NEXT_PUBLIC_GA_ID: ${{ secrets.NEXT_PUBLIC_GA_ID }}
+  NEXT_PUBLIC_META_PIXEL_ID: ${{ secrets.NEXT_PUBLIC_META_PIXEL_ID }}
+  NEXT_PUBLIC_TIKTOK_PIXEL_ID: ${{ secrets.NEXT_PUBLIC_TIKTOK_PIXEL_ID }}
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+  NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: ${{ secrets.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }}
+  NEXT_PUBLIC_YANDEX_VERIFICATION: ${{ secrets.NEXT_PUBLIC_YANDEX_VERIFICATION }}
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WANT_DEPLOY: ${{ (github.event_name == 'workflow_dispatch' && inputs.deploy) || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Site database URL (transaction pooler)
+        # The Worker opens one connection per request, so it must use the
+        # Supabase TRANSACTION pooler (port 6543) like the Vercel site did;
+        # the session pooler (5432, what the syncs use) caps at 15 clients.
+        # SITE_DATABASE_URL wins if set; otherwise the syncs' URL on 6543.
+        env:
+          SITE_DATABASE_URL: ${{ secrets.SITE_DATABASE_URL }}
+          EU_DATABASE_URL: ${{ secrets.EU_DATABASE_URL }}
+        run: |
+          url="${SITE_DATABASE_URL:-$EU_DATABASE_URL}"
+          if [ -z "$SITE_DATABASE_URL" ] && [ -n "$url" ]; then url="${url/:5432\//:6543/}"; fi
+          echo "::add-mask::$url"
+          echo "SITE_DB=$url" >> "$GITHUB_ENV"
+
+      - name: Build the Worker (OpenNext)
+        env:
+          DATABASE_URL: ${{ env.SITE_DB }}
+          DATABASE_POOL_MAX: "1"
+        run: npm run cf:build
+
+      - name: Worker size (Free plan limit 3 MiB gzipped)
+        run: |
+          npx wrangler deploy --dry-run --outdir .wrangler/dry 2>&1 | tee size.log
+          gz=$(grep -oE 'gzip: [0-9.]+ KiB' size.log | tail -1 | grep -oE '[0-9.]+' || true)
+          echo "### Worker size: ${gz:-?} KiB gzipped (Free plan limit 3072 KiB, Paid 10240 KiB)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$gz" ] && awk "BEGIN{exit !($gz > 3072)}"; then
+            echo "::warning::Worker is ${gz} KiB gzipped, over the Workers Free plan limit (3072 KiB): it deploys only on the Paid plan."
+          fi
+
+      - name: Deploy wanted and possible?
+        id: token
+        run: |
+          if [ "$WANT_DEPLOY" != "true" ]; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::No CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secret yet: built only, not deployed. See docs/cloudflare.md."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create the cache bucket and tag database (first deploy only)
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          npx wrangler r2 bucket create fasmetri-next-cache 2>&1 | tee r2.log || grep -qi "already" r2.log
+          npx wrangler d1 create fasmetri-next-tags 2>&1 | tee d1.log || grep -qi "already" d1.log
+          id=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const db=JSON.parse(s).find(d=>d.name==="fasmetri-next-tags");console.log(db?db.uuid:"")})')
+          test -n "$id"
+          node -e '
+            const fs=require("fs"); const p="wrangler.jsonc";
+            let t=fs.readFileSync(p,"utf8");
+            t=t.replace(/("database_name": "fasmetri-next-tags")/, `$1, "database_id": "${process.argv[1]}"`);
+            fs.writeFileSync(p,t);' "$id"
+          grep -n database_id wrangler.jsonc
+
+      - name: Collect the site's secrets
+        if: steps.token.outputs.ok == 'true'
+        env:
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_SESSION_SECRET: ${{ secrets.ADMIN_SESSION_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL_FROM: ${{ secrets.ALERT_EMAIL_FROM }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.NEXT_PUBLIC_VAPID_PUBLIC_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          GITHUB_SYNC_TOKEN: ${{ secrets.GITHUB_SYNC_TOKEN }}
+        run: |
+          # Only the ones that exist as GitHub secrets; values are never printed.
+          node -e '
+            const names=["ADMIN_EMAIL","ADMIN_PASSWORD","ADMIN_SESSION_SECRET","CRON_SECRET","RESEND_API_KEY",
+              "ALERT_EMAIL_FROM","VAPID_PRIVATE_KEY","VAPID_PUBLIC_KEY","VAPID_SUBJECT","GITHUB_SYNC_TOKEN"];
+            const out={DATABASE_URL: process.env.SITE_DB, DATABASE_POOL_MAX: "1"};
+            for (const n of names) if (process.env[n]) out[n]=process.env[n];
+            const missing=["ADMIN_PASSWORD","CRON_SECRET"].filter(n=>!out[n]);
+            if (missing.length) console.log("::warning::not set as GitHub secrets (admin / revalidate will not work):", missing.join(", "));
+            require("fs").writeFileSync(process.env.RUNNER_TEMP+"/cf-secrets.json", JSON.stringify(out));
+            console.log("secrets for the Worker:", Object.keys(out).join(", "));'
+
+      - name: Deploy
+        if: steps.token.outputs.ok == 'true'
+        env:
+          DATABASE_URL: ${{ env.SITE_DB }}
+        run: |
+          npx opennextjs-cloudflare deploy
+          npx wrangler secret bulk "$RUNNER_TEMP/cf-secrets.json"
+
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/cf-secrets.json"

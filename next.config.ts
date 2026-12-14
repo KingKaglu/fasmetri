@@ -29,6 +29,10 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  env: {
+    // Read by the layout: Vercel Analytics only exists on Vercel.
+    NEXT_PUBLIC_DEPLOY_TARGET: process.env.DEPLOY_TARGET ?? "vercel",
+  },
   outputFileTracingRoot: process.cwd(),
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
@@ -63,6 +67,11 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    // On Cloudflare (DEPLOY_TARGET=cloudflare) product photos are served
+    // straight from the stores' CDNs: resizing them ourselves is what costs
+    // money on every host (Vercel Image Optimization, Cloudflare Images), and
+    // the stores already serve sized JPEG/WebP.
+    unoptimized: process.env.DEPLOY_TARGET === "cloudflare",
     formats: ["image/avif", "image/webp"],
     qualities: [68, 70, 76],
     minimumCacheTTL: 86400,
