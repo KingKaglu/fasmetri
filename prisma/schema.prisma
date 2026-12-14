@@ -1,5 +1,10 @@
 generator client {
   provider = "prisma-client-js"
+  // "small" query compiler: ~half the wasm of the default "fast" build
+  // (about 550 KiB gzipped less), which is what lets the Cloudflare Worker fit
+  // the Free plan's 3 MiB. Queries compile a little slower; the site's are
+  // simple reads, and the sync scripts spend their time on the network.
+  compilerBuild = "small"
 }
 
 datasource db {

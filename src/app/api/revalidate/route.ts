@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // Force the public site to re-read the DB. Used by out-of-process syncs
 // (GitHub Actions CLI scrapers) that write to the DB directly and so can't
 // call revalidate in-process — they curl this after promoting.
-// Auth: same CRON_SECRET bearer / ?secret= as the /api/sync routes.
+// Auth: CRON_SECRET bearer / ?secret= (lib/cron-auth).
 async function handle(request: NextRequest) {
   const unauthorized = authorizeCron(request);
   if (unauthorized) return unauthorized;
