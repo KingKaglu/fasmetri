@@ -3,6 +3,9 @@ name: Cloudflare probe
 # Fetches a few pages of the deployed Worker while tailing its logs, so a
 # 500 comes with the Worker's own error message. Read-only: changes nothing.
 on:
+  push:
+    branches: [cloudflare]
+    paths: [".github/workflows/cloudflare-probe.yml"]
   workflow_dispatch:
     inputs:
       base:
@@ -27,8 +30,8 @@ jobs:
         run: |
           npx -y wrangler@4.173.1 tail fasmetri --format json > tail.jsonl 2> tail.err &
           sleep 12
-          for p in ${{ inputs.paths }}; do
-            code=$(curl -s -o page.html -w "%{http_code} %{time_total}s" "${{ inputs.base }}$p")
+          for p in ${{ inputs.paths || '/ /mobiles /categories/laptops /deals /search?q=iphone' }}; do
+            code=$(curl -s -o page.html -w "%{http_code} %{time_total}s" "${{ inputs.base || 'https://fasmetri.kaglu-aeon.workers.dev' }}$p")
             echo "$p -> $code"
           done
           sleep 8
