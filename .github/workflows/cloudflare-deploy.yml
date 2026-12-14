@@ -73,7 +73,8 @@ jobs:
 
       - name: Worker size (Free plan limit 3 MiB gzipped)
         run: |
-          npx wrangler deploy --dry-run --outdir .wrangler/dry 2>&1 | tee size.log
+          npx wrangler deploy --dry-run --outdir .wrangler/dry --metafile 2>&1 | tee size.log
+          node scripts/cf-size-report.mjs .wrangler/dry | tee -a "$GITHUB_STEP_SUMMARY" || true
           gz=$(grep -oE 'gzip: [0-9.]+ KiB' size.log | tail -1 | grep -oE '[0-9.]+' || true)
           echo "### Worker size: ${gz:-?} KiB gzipped (Free plan limit 3072 KiB, Paid 10240 KiB)" >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$gz" ] && awk "BEGIN{exit !($gz > 3072)}"; then
