@@ -31,11 +31,13 @@
     "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
-  // fasmetri.ge + www on this Worker (Cloudflare makes the DNS records).
-  "routes": [
-    { "pattern": "fasmetri.ge", "custom_domain": true },
-    { "pattern": "www.fasmetri.ge", "custom_domain": true }
-  ],
+  // fasmetri.ge + www: add back once the zone's old A/AAAA/CNAME records for
+  // those two names (imported from Vercel) are deleted in the Cloudflare
+  // dashboard — Cloudflare refuses a custom domain over existing records:
+  // "routes": [
+  //   { "pattern": "fasmetri.ge", "custom_domain": true },
+  //   { "pattern": "www.fasmetri.ge", "custom_domain": true }
+  // ],
   "vars": {
     "DEPLOY_TARGET": "cloudflare"
   }

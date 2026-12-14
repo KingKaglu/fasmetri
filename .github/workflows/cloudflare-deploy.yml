@@ -146,9 +146,11 @@ jobs:
         if: steps.token.outputs.ok == 'true'
         env:
           DATABASE_URL: ${{ env.SITE_DB }}
-        run: |
-          npx opennextjs-cloudflare deploy
-          npx wrangler secret bulk "$RUNNER_TEMP/cf-secrets.json"
+        run: npx opennextjs-cloudflare deploy
+
+      - name: Secrets into the Worker
+        if: always() && steps.token.outputs.ok == 'true'
+        run: npx wrangler secret bulk "$RUNNER_TEMP/cf-secrets.json"
 
       - if: always()
         run: rm -f "$RUNNER_TEMP/cf-secrets.json"
