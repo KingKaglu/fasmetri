@@ -8,7 +8,7 @@ name: Cloudflare deploy
 #   needs no Cloudflare secrets.
 # - It also DEPLOYS on "Run workflow" (deploy = true) and on pushes to main,
 #   once the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets exist: the
-#   first run creates the R2 bucket and D1 database, every run copies the
+#   first run creates the KV namespace and D1 database, every run copies the
 #   site's secrets into the Worker and publishes it.
 on:
   push:
@@ -93,10 +93,20 @@ jobs:
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Create the cache bucket and tag database (first deploy only)
+      - name: Create the page cache (KV) and tag database (D1), first deploy only
         if: steps.token.outputs.ok == 'true'
         run: |
-          npx wrangler r2 bucket create fasmetri-next-cache 2>&1 | tee r2.log || grep -qi "already" r2.log
+          kv=$(npx wrangler kv namespace list | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).find(n=>n.title==="fasmetri-next-cache");console.log(n?n.id:"")})')
+          if [ -z "$kv" ]; then
+            npx wrangler kv namespace create fasmetri-next-cache
+            kv=$(npx wrangler kv namespace list | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const n=JSON.parse(s).find(n=>n.title==="fasmetri-next-cache");console.log(n?n.id:"")})')
+          fi
+          test -n "$kv"
+          node -e '
+            const fs=require("fs"); const p="wrangler.jsonc";
+            let t=fs.readFileSync(p,"utf8");
+            t=t.replace(/(\{ "binding": "NEXT_INC_CACHE_KV")/, `$1, "id": "${process.argv[1]}"`);
+            fs.writeFileSync(p,t);' "$kv"
           npx wrangler d1 create fasmetri-next-tags 2>&1 | tee d1.log || grep -qi "already" d1.log
           id=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const db=JSON.parse(s).find(d=>d.name==="fasmetri-next-tags");console.log(db?db.uuid:"")})')
           test -n "$id"

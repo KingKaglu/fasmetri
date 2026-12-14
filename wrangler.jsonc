@@ -17,9 +17,10 @@
     // The DO queue re-renders stale pages by calling the Worker itself.
     { "binding": "WORKER_SELF_REFERENCE", "service": "fasmetri" }
   ],
-  "r2_buckets": [
-    // Rendered ISR pages.
-    { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "fasmetri-next-cache" }
+  "kv_namespaces": [
+    // Rendered ISR pages. The id is filled in by the deploy workflow (it
+    // creates the namespace the first time).
+    { "binding": "NEXT_INC_CACHE_KV" }
   ],
   "d1_databases": [
     // revalidatePath/revalidateTag state. database_id is filled in by the
@@ -30,6 +31,11 @@
     "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
+  // fasmetri.ge + www on this Worker (Cloudflare makes the DNS records).
+  "routes": [
+    { "pattern": "fasmetri.ge", "custom_domain": true },
+    { "pattern": "www.fasmetri.ge", "custom_domain": true }
+  ],
   "vars": {
     "DEPLOY_TARGET": "cloudflare"
   }
