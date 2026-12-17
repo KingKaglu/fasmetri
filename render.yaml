@@ -8,7 +8,9 @@ services:
     region: frankfurt          # closest to Georgia and to the Supabase EU database
     branch: main
     buildCommand: npm ci && npm run build
-    startCommand: npm run start -- -p $PORT -H 0.0.0.0
+    # The free instance has 512 MB: cap Node's heap for the server only (the
+    # build needs more and runs on Render's build machine).
+    startCommand: NODE_OPTIONS=--max-old-space-size=400 npm run start -- -p $PORT -H 0.0.0.0
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
@@ -18,9 +20,6 @@ services:
         value: render
       - key: NEXT_PUBLIC_APP_URL
         value: https://fasmetri.ge
-      # The free instance has 512 MB: keep Node's heap under it.
-      - key: NODE_OPTIONS
-        value: --max-old-space-size=400
       # Supabase TRANSACTION pooler (port 6543), not the syncs' 5432 one.
       - key: DATABASE_URL
         sync: false
