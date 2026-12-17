@@ -40,15 +40,20 @@ export const metadata: Metadata = {
     siteName: "ფასმეტრი (Fasmetri)",
     locale: "ka_GE",
     type: "website",
-    // The social image is supplied by the file-based src/app/opengraph-image.tsx
-    // (dynamic 1200x630). Leaving `images` unset lets every route inherit it and
-    // override it with their own opengraph-image when present.
+    // A plain file in public/, not app/opengraph-image.*: on Cloudflare Workers
+    // a file-convention image becomes a route with the PNG inlined into the
+    // Worker (~430 KiB gzipped), and the Free plan caps the Worker at 3 MiB.
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "ფასმეტრი — ფასების შედარება ქართულ მაღაზიებში" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "ფასმეტრი (Fasmetri) — ფასების შედარება ქართულ მაღაზიებში",
     description: "Fasmetri.ge — შეადარე ფასები, იპოვე აქციები და საუკეთესო შეთავაზებები ქართულ ონლაინ მაღაზიებში.",
+    images: ["/og.png"],
   },
+  // Same reason as og.png: from public/, so it isn't inlined into the Worker.
+  // icon.png / icon.svg / favicon.ico stay file-based (a few KiB).
+  icons: { apple: [{ url: "/apple-icon.png", sizes: "1024x1024", type: "image/png" }] },
   // Search-console ownership proof. Held in env so a token can be added without
   // a code change or redeploy of this file; when unset the tag is simply not
   // emitted, which is what we want rather than an empty content="" meta.
@@ -168,7 +173,7 @@ export default async function RootLayout({
           and gtag/js is simply ERR_ABORTED there — cannot remove it. GA still
           carries the custom funnel events; this carries the honest traffic count.
         */}
-        <VercelAnalytics />
+        {process.env.NEXT_PUBLIC_DEPLOY_TARGET === "vercel" && <VercelAnalytics />}
         <ServiceWorkerRegister />
       </body>
     </html>

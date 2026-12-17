@@ -1,0 +1,47 @@
+# fasmetri.ge on Render (free web service, no card). See docs/render.md.
+# Render -> New -> Blueprint -> this repo picks this file up.
+services:
+  - type: web
+    name: fasmetri
+    runtime: node
+    plan: free
+    region: frankfurt          # closest to Georgia and to the Supabase EU database
+    branch: main
+    buildCommand: npm ci && npm run build
+    # The free instance has 512 MB: cap Node's heap for the server only (the
+    # build needs more and runs on Render's build machine).
+    startCommand: NODE_OPTIONS=--max-old-space-size=400 npm run start -- -p $PORT -H 0.0.0.0
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DEPLOY_TARGET
+        value: render
+      - key: NEXT_PUBLIC_APP_URL
+        value: https://fasmetri.ge
+      # Supabase TRANSACTION pooler (port 6543), not the syncs' 5432 one.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_POOL_MAX
+        value: "3"
+      - key: CRON_SECRET
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_SESSION_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ALERT_EMAIL_FROM
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: NEXT_PUBLIC_VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: NEXT_PUBLIC_GA_ID
+        sync: false

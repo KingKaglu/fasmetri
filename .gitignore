@@ -66,3 +66,8 @@ phase3-next-start*.log
 
 # optional standalone python scraping experiment, excluded from the deploy
 /scraper-sgai/
+
+# Cloudflare (OpenNext)
+.open-next/
+.wrangler/
+.dev.vars*

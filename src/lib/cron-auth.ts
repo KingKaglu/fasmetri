@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
- * Guards /api/sync/* (and other headless) routes with the CRON_SECRET bearer
+ * Guards headless routes (/api/revalidate and friends) with the CRON_SECRET bearer
  * token. Fails closed: if CRON_SECRET is unset the request is rejected.
  * Returns a 401 NextResponse when unauthorized, or null when the caller may
  * proceed. Comparison is constant-time to avoid leaking the secret via timing.

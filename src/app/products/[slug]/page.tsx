@@ -83,10 +83,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: `${product.name} ფასების შედარება`,
     description,
     alternates: { canonical: `/products/${product.slug}` },
-    // og:image comes from the co-located opengraph-image.tsx (branded price card).
+    // og:image: the product's own photo (from the store's CDN). The branded
+    // price card (next/og) was dropped on the move to Cloudflare Workers: its
+    // renderer (resvg + yoga wasm + font, ~600 KiB gzipped) alone pushed the
+    // Worker past the Free plan's 3 MiB limit. Without a photo, the site card.
+    // (This openGraph object replaces the layout's whole, so the fallback is
+    // spelled out here.)
     openGraph: {
       title: `${product.name} ფასების შედარება — ფასმეტრი`,
       description,
+      images: [product.imageUrl ? { url: product.imageUrl, alt: product.name } : { url: "/og.png", width: 1200, height: 630 }],
     },
     other: cheapest
       ? {
