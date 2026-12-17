@@ -67,11 +67,13 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
-    // On Cloudflare (DEPLOY_TARGET=cloudflare) product photos are served
+    // Off Vercel (DEPLOY_TARGET=cloudflare|render) product photos are served
     // straight from the stores' CDNs: resizing them ourselves is what costs
     // money on every host (Vercel Image Optimization, Cloudflare Images), and
     // the stores already serve sized JPEG/WebP.
-    unoptimized: process.env.DEPLOY_TARGET === "cloudflare",
+    // Same on Render's free instance (512 MB RAM, shared CPU): resizing with
+    // sharp there would cost memory and CPU on every new image.
+    unoptimized: ["cloudflare", "render"].includes(process.env.DEPLOY_TARGET ?? ""),
     formats: ["image/avif", "image/webp"],
     qualities: [68, 70, 76],
     minimumCacheTTL: 86400,

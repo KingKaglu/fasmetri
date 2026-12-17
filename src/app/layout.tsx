@@ -173,7 +173,7 @@ export default async function RootLayout({
           and gtag/js is simply ERR_ABORTED there — cannot remove it. GA still
           carries the custom funnel events; this carries the honest traffic count.
         */}
-        {process.env.NEXT_PUBLIC_DEPLOY_TARGET !== "cloudflare" && <VercelAnalytics />}
+        {process.env.NEXT_PUBLIC_DEPLOY_TARGET === "vercel" && <VercelAnalytics />}
         <ServiceWorkerRegister />
       </body>
     </html>

@@ -1,0 +1,24 @@
+name: Keep awake
+
+# Render's free web service sleeps after 15 minutes without traffic and then
+# takes about a minute to wake, so a visitor or Googlebot would wait. A ping
+# every 10 minutes keeps it up: 24/7 is ~720 h, inside the 750 free hours a
+# month. Hits /api/health (no database). Scheduled workflows run from main.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping fasmetri.ge
+        run: |
+          for url in "https://fasmetri.ge/api/health" "https://fasmetri.onrender.com/api/health"; do
+            code=$(curl -s -o /dev/null -m 90 -w "%{http_code}" "$url" || true)
+            echo "$url -> $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+          done
+          echo "::warning::fasmetri did not answer 200"

@@ -1,0 +1,56 @@
+name: Render check
+
+# Builds and runs the site exactly as Render will (Node, DEPLOY_TARGET=render,
+# 400 MB heap), against the real database, and fetches the main pages. Also
+# reports peak memory, since the free instance has 512 MB. Read-only.
+on:
+  push:
+    branches: [render]
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DEPLOY_TARGET: render
+      NEXT_PUBLIC_APP_URL: https://fasmetri.ge
+      DATABASE_POOL_MAX: "3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Site database URL (transaction pooler, as on Render)
+        env:
+          EU_DATABASE_URL: ${{ secrets.EU_DATABASE_URL }}
+        run: |
+          url="${EU_DATABASE_URL/:5432\//:6543/}"
+          echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Build (as Render)
+        run: /usr/bin/time -v npm run build 2> build-time.txt; status=$?; grep -E "Maximum resident|Elapsed" build-time.txt; exit $status
+      - name: Run and fetch pages
+        env:
+          NODE_OPTIONS: --max-old-space-size=400
+          PORT: "3000"
+        run: |
+          /usr/bin/time -v npm run start -- -p 3000 -H 127.0.0.1 > server.log 2> server-time.txt &
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://127.0.0.1:3000/api/health && break; sleep 1; done
+          fail=0
+          for p in /api/health / /mobiles /categories/laptops /deals "/search?q=iphone" /sitemap.xml; do
+            out=$(curl -s -o page.html -w "%{http_code} %{time_total}s %{size_download}B" "http://127.0.0.1:3000$p")
+            echo "$p -> $out"
+            case "$out" in 200*) ;; *) fail=1 ;; esac
+          done
+          slug=$(grep -oE '/products/[a-z0-9-]+' page.html 2>/dev/null | head -1)
+          [ -z "$slug" ] && slug=$(curl -s http://127.0.0.1:3000/mobiles | grep -oE '/products/[a-z0-9-]+' | head -1)
+          if [ -n "$slug" ]; then echo "$slug -> $(curl -s -o /dev/null -w '%{http_code} %{time_total}s' "http://127.0.0.1:3000$slug")"; fi
+          # second pass: cached
+          for p in / /mobiles; do echo "again $p -> $(curl -s -o /dev/null -w '%{http_code} %{time_total}s' "http://127.0.0.1:3000$p")"; done
+          kill %1; sleep 2
+          grep -E "Maximum resident" server-time.txt | sed 's/^/server /'
+          echo "--- server log (errors)"; grep -iE "error|fail" server.log | head -20 || true
+          exit $fail
